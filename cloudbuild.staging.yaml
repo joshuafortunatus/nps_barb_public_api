@@ -1,0 +1,32 @@
+# Deploys every pull request to the barb-api-staging Cloud Run service, which
+# reads all_data_staging (production data plus the open personal-dbt PR's
+# changes; see personal-dbt/scripts/build_staging.sh). staging.barbnps.com
+# calls this service. Production still deploys from main via the existing
+# barb-api Cloud Run trigger.
+steps:
+  - id: Build
+    name: gcr.io/cloud-builders/docker
+    args: [build, -t, '$_IMAGE:$COMMIT_SHA', -f, Dockerfile, .]
+  - id: Push
+    name: gcr.io/cloud-builders/docker
+    args: [push, '$_IMAGE:$COMMIT_SHA']
+  - id: Deploy
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - barb-api-staging
+      - --image=$_IMAGE:$COMMIT_SHA
+      - --region=us-central1
+      - --platform=managed
+      - --max-instances=2
+      - --allow-unauthenticated
+      - --set-env-vars=GCP_PROJECT_ID=personal-jtf,DATASET_ID=all_data_staging
+      - --labels=commit-sha=$COMMIT_SHA,gcb-build-id=$BUILD_ID
+      - --quiet
+substitutions:
+  _IMAGE: us-central1-docker.pkg.dev/personal-jtf/cloud-run-source-deploy/nps_barb_public_api/barb-api-staging
+images: ['$_IMAGE:$COMMIT_SHA']
+options:
+  logging: CLOUD_LOGGING_ONLY
