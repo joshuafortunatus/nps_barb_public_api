@@ -118,6 +118,7 @@ All endpoints return JSON.
   "park_image_title": "Yosemite Valley",
   "park_image_caption": "View of Yosemite Valley from Tunnel View",
   "park_image_url": "https://www.nps.gov/...",
+  "park_images_json": "[{\"url\": \"https://www.nps.gov/...\", \"title\": \"Yosemite Valley\", \"caption\": \"...\", \"alt_text\": \"...\", \"credit\": \"NPS\"}, ...]",
   "amenities_json": "{...}"
 }
 ```

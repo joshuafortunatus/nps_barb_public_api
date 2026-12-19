@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Added
+- `park_images_json` on `/parks` and `/parks/{park_code}`: every park image (url, title, caption, alt_text, credit) as a JSON array string, lead image first
+
 ## [1.0.0] - 2026-01-09
 
 ### Added
