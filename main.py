@@ -94,6 +94,9 @@ class Park(BaseModel):
     park_image_title: Optional[str]
     park_image_caption: Optional[str]
     park_image_url: Optional[str]
+    # JSON array string of every park image ({url, title, caption, alt_text,
+    # credit}), lead image first; park_image_* always matches element 0.
+    park_images_json: Optional[str] = None
     amenities_json: Optional[str]
 
 class Activity(BaseModel):
