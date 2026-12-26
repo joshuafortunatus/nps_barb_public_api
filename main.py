@@ -4,7 +4,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from google.cloud import bigquery
 from pydantic import BaseModel
 from typing import Optional, List, Union
-from datetime import date
+from datetime import date, datetime
 from collections import OrderedDict
 import os
 import threading
@@ -98,6 +98,24 @@ class Park(BaseModel):
     # credit}), lead image first; park_image_* always matches element 0.
     park_images_json: Optional[str] = None
     amenities_json: Optional[str]
+    # Fees, passes and timed entry (NPS /feespasses). The *_json fields are
+    # JSON array strings: entrance_fees_json items are {fee_type, cost,
+    # description, payment_description, rec_gov_purchase_url};
+    # park_passes_json items are {pass_category, cost, description,
+    # rec_gov_purchase_url, image_url}. Both null when there are none.
+    is_fee_free_park: Optional[bool] = None
+    is_interagency_pass_accepted: Optional[bool] = None
+    entrance_fee_description: Optional[str] = None
+    entrance_pass_description: Optional[str] = None
+    entrance_fees_json: Optional[str] = None
+    park_passes_json: Optional[str] = None
+    has_timed_entry: Optional[bool] = None
+    timed_entry_heading: Optional[str] = None
+    timed_entry_description: Optional[str] = None
+    is_parking_fee_possible: Optional[bool] = None
+    paid_parking_heading: Optional[str] = None
+    paid_parking_description: Optional[str] = None
+    parking_details_url: Optional[str] = None
 
 class Activity(BaseModel):
     activity_id: str
@@ -243,6 +261,85 @@ class Boundary(BaseModel):
     geometry_json: Optional[str]
     park_short_name: Optional[str]
     park_full_name: Optional[str]
+
+class Webcam(BaseModel):
+    webcam_id: str
+    park_code: str
+    park_short_name: Optional[str] = None
+    park_full_name: Optional[str] = None
+    webcam_title: Optional[str] = None
+    webcam_description: Optional[str] = None
+    webcam_url: Optional[str] = None
+    webcam_status: Optional[str] = None
+    webcam_status_message: Optional[str] = None
+    is_active: Optional[bool] = None
+    is_streaming: Optional[bool] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    webcam_image_url: Optional[str] = None
+    credit: Optional[str] = None
+    loaded_at: Optional[datetime] = None
+
+class ParkingLot(BaseModel):
+    # No live occupancy: the NPS source refreshes weekly, so the mart leaves it
+    # out. loaded_at is when this data was last pulled from NPS.
+    parking_lot_id: str
+    park_code: str
+    park_short_name: Optional[str] = None
+    park_full_name: Optional[str] = None
+    parking_lot_name: Optional[str] = None
+    parking_lot_description: Optional[str] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    total_spaces: Optional[int] = None
+    ada_spaces: Optional[int] = None
+    oversize_vehicle_spaces: Optional[int] = None
+    is_accessible_to_disabled: Optional[bool] = None
+    webcam_url: Optional[str] = None
+    has_parking_fee: Optional[bool] = None
+    # JSON array string of {title, cost, description}; null when free.
+    parking_fees_json: Optional[str] = None
+    operating_hours_description: Optional[str] = None
+    parking_lot_image_url: Optional[str] = None
+    loaded_at: Optional[datetime] = None
+
+class RoadEvent(BaseModel):
+    # Current and upcoming road closures/construction/incidents (WZDx). One
+    # event can span several rows, one per road segment or direction.
+    road_event_id: str
+    park_code: str
+    park_short_name: Optional[str] = None
+    park_full_name: Optional[str] = None
+    road_event_name: Optional[str] = None
+    road_event_description: Optional[str] = None
+    event_type: Optional[str] = None
+    vehicle_impact: Optional[str] = None
+    road_names: Optional[str] = None
+    direction: Optional[str] = None
+    start_date: Optional[datetime] = None
+    end_date: Optional[datetime] = None
+    is_in_effect: Optional[bool] = None
+    # GeoJSON geometry string of the affected road segment(s).
+    geometry_geojson: Optional[str] = None
+    loaded_at: Optional[datetime] = None
+
+class Photo(BaseModel):
+    asset_id: str
+    park_code: str
+    park_short_name: Optional[str] = None
+    park_full_name: Optional[str] = None
+    photo_title: Optional[str] = None
+    photo_description: Optional[str] = None
+    alt_text: Optional[str] = None
+    credit: Optional[str] = None
+    image_url: Optional[str] = None
+    width_pixels: Optional[int] = None
+    height_pixels: Optional[int] = None
+    file_size_kb: Optional[int] = None
+    permalink_url: Optional[str] = None
+    usage_constraint: Optional[str] = None
+    is_public_domain: Optional[bool] = None
+    ordinal: Optional[int] = None
 
 # Parks Endpoints
 @app.get("/parks", response_model=List[Park])
@@ -464,6 +561,109 @@ def get_boundaries(
     
     query += f" LIMIT {limit}"
     
+    return run_query(query, params)
+
+# Webcams Endpoints
+@app.get("/webcams", response_model=List[Webcam])
+def get_webcams(
+    park_code: Optional[str] = Query(None, description="Filter by park code"),
+    active_only: Optional[bool] = Query(None, description="Only webcams NPS lists as Active"),
+    limit: int = Query(100, le=1000)
+):
+    """Get park webcams"""
+    query = f"""
+    SELECT *
+    FROM `{DATASET}.nps__mart_national_park_webcams`
+    WHERE 1=1
+    """
+    params = []
+
+    if park_code:
+        query += " AND park_code = @park_code"
+        params.append(bigquery.ScalarQueryParameter("park_code", "STRING", park_code))
+
+    if active_only:
+        query += " AND is_active = true"
+
+    query += f" ORDER BY park_code, is_active DESC, webcam_title LIMIT {limit}"
+
+    return run_query(query, params)
+
+# Parking Lots Endpoints
+@app.get("/parking-lots", response_model=List[ParkingLot])
+def get_parking_lots(
+    park_code: Optional[str] = Query(None, description="Filter by park code"),
+    limit: int = Query(100, le=1000)
+):
+    """Get park parking lots (capacity, fees, hours). No live occupancy: the source refreshes weekly."""
+    query = f"""
+    SELECT *
+    FROM `{DATASET}.nps__mart_national_park_parking_lots`
+    WHERE 1=1
+    """
+    params = []
+
+    if park_code:
+        query += " AND park_code = @park_code"
+        params.append(bigquery.ScalarQueryParameter("park_code", "STRING", park_code))
+
+    query += f" ORDER BY park_code, parking_lot_name LIMIT {limit}"
+
+    return run_query(query, params)
+
+# Road Events Endpoints
+@app.get("/road-events", response_model=List[RoadEvent])
+def get_road_events(
+    park_code: Optional[str] = Query(None, description="Filter by park code"),
+    in_effect_only: Optional[bool] = Query(None, description="Only events that have already started"),
+    include_geometry: bool = Query(True, description="Include geometry_geojson (can be large)"),
+    limit: int = Query(100, le=1000)
+):
+    """Get current and upcoming road closures, construction and incidents"""
+    columns = "*" if include_geometry else "* EXCEPT (geometry_geojson)"
+    query = f"""
+    SELECT {columns}
+    FROM `{DATASET}.nps__mart_national_park_road_events`
+    WHERE 1=1
+    """
+    params = []
+
+    if park_code:
+        query += " AND park_code = @park_code"
+        params.append(bigquery.ScalarQueryParameter("park_code", "STRING", park_code))
+
+    if in_effect_only:
+        query += " AND is_in_effect = true"
+
+    query += f" ORDER BY park_code, is_in_effect DESC, start_date, road_event_id LIMIT {limit}"
+
+    return run_query(query, params)
+
+# Photos Endpoints
+@app.get("/photos", response_model=List[Photo])
+def get_photos(
+    park_code: Optional[str] = Query(None, description="Filter by park code"),
+    limit: int = Query(50, ge=1, le=200, description="Page size"),
+    offset: int = Query(0, ge=0, description="Rows to skip, for paging")
+):
+    """Get public-domain NPS gallery photos, paged with limit/offset.
+
+    Only photos whose usage constraint is 'Public domain' are returned;
+    copyrighted gallery assets are never exposed.
+    """
+    query = f"""
+    SELECT * EXCEPT (loaded_at)
+    FROM `{DATASET}.nps__mart_national_park_photos`
+    WHERE is_public_domain = true
+    """
+    params = []
+
+    if park_code:
+        query += " AND park_code = @park_code"
+        params.append(bigquery.ScalarQueryParameter("park_code", "STRING", park_code))
+
+    query += f" ORDER BY park_code, ordinal, asset_id LIMIT {limit} OFFSET {offset}"
+
     return run_query(query, params)
 
 if __name__ == "__main__":

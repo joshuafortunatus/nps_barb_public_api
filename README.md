@@ -36,6 +36,10 @@ BARB API provides programmatic access to comprehensive National Parks Service da
 - `GET /places` - Get places of interest
 - `GET /tours` - List park tours
 - `GET /boundaries` - Get park boundary data
+- `GET /webcams` - List park webcams
+- `GET /parking-lots` - List parking lots (capacity, fees, hours; no live occupancy, the source refreshes weekly)
+- `GET /road-events` - Current and upcoming road closures, construction and incidents (GeoJSON in `geometry_geojson`)
+- `GET /photos` - Public-domain NPS gallery photos, paged with `limit`/`offset`
 
 All endpoints support filtering by `park_code` where applicable.
 
@@ -138,6 +142,10 @@ All endpoints return JSON.
 - `limit` - Maximum number of results (default: 100, max: 1000)
 - `category` - Filter alerts by category (alerts endpoint only)
 - `emergency_only` - Boolean to show only emergency alerts (alerts endpoint only)
+- `active_only` - Only webcams NPS lists as Active (webcams endpoint only)
+- `in_effect_only` - Only road events that have already started (road-events endpoint only)
+- `include_geometry` - Set `false` to drop `geometry_geojson` from road events (default `true`)
+- `limit` / `offset` - Page through photos (photos endpoint only; default 50, max 200)
 
 ## Usage Guidelines
 
