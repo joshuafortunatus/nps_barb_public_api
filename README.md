@@ -37,7 +37,7 @@ BARB API provides programmatic access to comprehensive National Parks Service da
 - `GET /tours` - List park tours
 - `GET /boundaries` - Get park boundary data
 - `GET /webcams` - List park webcams
-- `GET /parking-lots` - List parking lots (capacity, fees, hours; no live occupancy, the source refreshes weekly)
+- `GET /parking-lots` - List parking lots (capacity, fees, weekly hours, accessibility; no live occupancy, it's only a daily snapshot)
 - `GET /road-events` - Current and upcoming road closures, construction and incidents (GeoJSON in `geometry_geojson`)
 - `GET /photos` - Public-domain NPS gallery photos, paged with `limit`/`offset`
 

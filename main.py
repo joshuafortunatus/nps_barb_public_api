@@ -281,8 +281,8 @@ class Webcam(BaseModel):
     loaded_at: Optional[datetime] = None
 
 class ParkingLot(BaseModel):
-    # No live occupancy: the NPS source refreshes weekly, so the mart leaves it
-    # out. loaded_at is when this data was last pulled from NPS.
+    # No live occupancy: it's only a snapshot from the daily NPS fetch, so the
+    # mart leaves it out. loaded_at is when this data was last pulled from NPS.
     parking_lot_id: str
     park_code: str
     park_short_name: Optional[str] = None
@@ -295,11 +295,18 @@ class ParkingLot(BaseModel):
     ada_spaces: Optional[int] = None
     oversize_vehicle_spaces: Optional[int] = None
     is_accessible_to_disabled: Optional[bool] = None
+    ada_facilities_description: Optional[str] = None
+    ada_van_accessible_spaces: Optional[int] = None
+    ada_step_free_spaces: Optional[int] = None
     webcam_url: Optional[str] = None
     has_parking_fee: Optional[bool] = None
     # JSON array string of {title, cost, description}; null when free.
     parking_fees_json: Optional[str] = None
     operating_hours_description: Optional[str] = None
+    # JSON array string of hours entries: {name, description, standard_hours
+    # {monday..sunday}, exceptions [{name, start_date, end_date, hours}]}.
+    # Only current/upcoming exceptions; null when NPS lists no hours.
+    operating_hours_json: Optional[str] = None
     parking_lot_image_url: Optional[str] = None
     loaded_at: Optional[datetime] = None
 
@@ -595,7 +602,7 @@ def get_parking_lots(
     park_code: Optional[str] = Query(None, description="Filter by park code"),
     limit: int = Query(100, le=1000)
 ):
-    """Get park parking lots (capacity, fees, hours). No live occupancy: the source refreshes weekly."""
+    """Get park parking lots (capacity, fees, hours, accessibility). No live occupancy: it's only a daily snapshot."""
     query = f"""
     SELECT *
     FROM `{DATASET}.nps__mart_national_park_parking_lots`
